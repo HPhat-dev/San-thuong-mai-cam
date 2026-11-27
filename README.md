@@ -9,7 +9,7 @@ san-online/
 │  ├─ src/nguoiban/       API người bán       →  /api/nguoi-ban/...
 │  ├─ src/admin/          API quản trị viên   →  /api/admin/...
 │  ├─ src/models/         9 collection dùng chung (một bộ model duy nhất)
-│  ├─ seed-data/          dữ liệu mẫu (xuất từ MongoDB Compass)
+
 │  └─ uploads/            ảnh sản phẩm do người bán tải lên (phục vụ tại /uploads)
 ├─ client-khach-hang/   Giao diện KHÁCH HÀNG (React + Vite)                    http://localhost:5173
 ├─ client-nguoi-ban/    Giao diện NGƯỜI BÁN (HTML/CSS/JS thuần + Vite)         http://localhost:5174
@@ -51,7 +51,7 @@ Dùng MongoDB có sẵn trên máy thì chỉ cần đặt `MONGO_URI` (hoặc `
 
 - **Kho (`soLuongTon`) chỉ được giữ MỘT lần cho mỗi đơn.** Khách đặt hàng → trừ kho ngay (nguyên tử) và đánh dấu `khoDaTru = true`. Người bán xác nhận đơn **không trừ lại**. Hủy đơn đang giữ kho (kể cả khi còn "chờ xử lý") → **hoàn kho**. Đơn cũ/dữ liệu mẫu không có cờ này vẫn theo quy tắc cũ: trừ khi người bán xác nhận, hoàn khi hủy đơn đã xác nhận.
 - **Mã đơn thống nhất**: hai bên cùng dùng `maDon` đã lưu (đơn mẫu như `DH0126`), nếu chưa có thì `DH` + 6 ký tự cuối của `_id` (khách đặt hàng mới được lưu sẵn mã này).
-- **Thanh toán**: khi người bán chuyển đơn sang *Hoàn thành*, mọi khoản thanh toán còn "chưa thanh toán" của đơn đó (COD hoặc chuyển khoản) chuyển thành "đã thanh toán". Khách thấy ngay ở lịch sử đơn.
+- **Thanh toán**: khi khách hàng xác nhận *Đã nhận hàng* và đơn chuyển sang *Hoàn thành*, khoản COD/chuyển khoản còn "chưa thanh toán" được chuyển thành "đã thanh toán". VNPay chỉ được ghi nhận khi cổng thanh toán báo thành công.
 - **Hiển thị sản phẩm**: sản phẩm *ngừng bán* hoặc thuộc gian hàng không hoạt động bị ẩn khỏi khách hàng; xóa sản phẩm thì giỏ hàng của khách báo "không còn tồn tại".
 - **Tài khoản**: `NguoiDung` là một collection duy nhất, `username` và `email` không trùng giữa hai vai trò — một email không thể vừa là khách vừa là người bán. Token của vai trò này không dùng được ở API của vai trò kia (403). Token đặt lại mật khẩu không dùng được như token đăng nhập.
 - **Quản trị khóa/xóa tài khoản** (có tác dụng ngay với hai bên còn lại):
@@ -95,7 +95,7 @@ Dùng MongoDB có sẵn trên máy thì chỉ cần đặt `MONGO_URI` (hoặc `
 | Đặt hàng (mỗi gian hàng một đơn) | /dat-hang | POST /orders |
 | Thanh toán (COD / chuyển khoản) | /thanh-toan | POST /payments/confirm |
 | Thanh toán VNPay | /thanh-toan, /thanh-toan/ket-qua | POST /payments/vnpay/create, GET /payments/vnpay/return, GET /payments/vnpay/ipn |
-| Lịch sử đơn + Đánh giá | /don-hang | GET /orders, /orders/:id, POST /reviews |
+| Lịch sử đơn + Đánh giá | /don-hang | GET /orders, PATCH /orders/:id/confirm-received, /orders/:id, POST /reviews |
 | Hồ sơ | /ho-so | GET/PUT /profile |
 | Chatbox AI | /chat | GET/POST /chat |
 
@@ -110,7 +110,7 @@ Dùng MongoDB có sẵn trên máy thì chỉ cần đặt `MONGO_URI` (hoặc `
 5. IPN (VNPay gọi máy chủ, đáng tin hơn Return URL) cần địa chỉ công khai: chạy local thì dùng ngrok rồi khai báo
    `https://<ngrok>/api/payments/vnpay/ipn` trong cổng merchant. Không có IPN vẫn chạy được vì Return URL dùng chung hàm xử lý (idempotent).
 - Đơn VNPay thanh toán thất bại/bỏ dở vẫn ở trạng thái `chưa thanh toán`; khách bấm **Thanh toán** ở Lịch sử đơn để thử lại.
-  Người bán chuyển đơn VNPay sang *Hoàn thành* **không** tự đổi thành đã thanh toán (khác COD/chuyển khoản).
+  Người bán chuyển đơn sang *Đang giao*; khách xác nhận **Đã nhận hàng** để chuyển đơn sang *Hoàn thành*. Xác nhận này không tự đánh dấu VNPay là đã thanh toán.
 
 ## Triển khai ở địa chỉ khác (không phải localhost)
 
@@ -127,3 +127,8 @@ Dùng MongoDB có sẵn trên máy thì chỉ cần đặt `MONGO_URI` (hoặc `
 - Trang chi tiết sản phẩm tự tách bảng thông số từ mô tả theo dạng `Tên thông số: giá trị` (từng dòng).
 - Admin hiện chỉ *khóa* chứ chưa có chức năng *mở khóa* tài khoản; muốn mở lại phải đặt `trangThai: true` (và gian hàng `trangThai: "hoatdong"` với người bán) trực tiếp trong MongoDB.
 - Bộ kiểm thử cũ của phần admin (`scripts/testSuite.js`, nhắm vào bản server dùng trang EJS ở cổng 3000) và script nhập dữ liệu `importData.js` (xóa sạch DB) không được đưa vào dự án gộp.
+
+
+## Dữ liệu demo công khai
+
+9 file JSON trong `database/` đã được thay thế thông tin cá nhân, mật khẩu và mã giao dịch; ID liên kết và dữ liệu sản phẩm được giữ. Chạy `npm run seed` để nạp vào collection trống và tạo mật khẩu demo theo `SEED_PASSWORD`. Không dùng mật khẩu demo hoặc dữ liệu mẫu cho production. Ảnh sản phẩm mẫu đã được giữ trong `server/uploads/`.
